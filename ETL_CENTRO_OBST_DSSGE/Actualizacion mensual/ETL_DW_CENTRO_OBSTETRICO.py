@@ -76,7 +76,7 @@ data_found = False
 # ==============================
 # 5. Parámetros de fechas
 # ==============================
-start_date = datetime(2026, 8, 1)
+start_date = datetime(2026, 11, 1)
 end_date = datetime(2026, 11, 30)
 
 # ==============================

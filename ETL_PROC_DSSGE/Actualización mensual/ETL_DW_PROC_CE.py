@@ -189,19 +189,9 @@ left outer join SGSS.ctppe10 pr on pr.oricenasicod       = ct.proconoricenasicod
                           and pr.properturhorfin    = ct.proconturhorfin
 where z.atenproestregcod    = '1'
     and a.atenproarehoscod    in ('01','02','03','04','05','06')
-    AND z.atenproproperfec >= TO_DATE('{start_mes_str}', 'DD-MM-YYYY')
-    AND z.atenproproperfec < TO_DATE('{end_mes_str}', 'DD-MM-YYYY')
+    AND z.atenproproperfec >= :fecha_ini
+    AND z.atenproproperfec <  :fecha_fin
     """
-
-    print(f"Ejecutando query para mes {start_mes.strftime('%Y-%m')} en Oracle...")
-    df = pd.read_sql(query, conn_oracle)
-    print(f"Datos extraídos: {len(df)} filas.")
-
-    if df.empty:
-        print("No hay datos para este mes.")
-        continue
-
-    df.columns = df.columns.str.lower()
 
     # Truncar la tabla particionada destino en PostgreSQL antes de la carga
     tabla_particion = f"dssge.dw_proc_{anio}_{mes}"
@@ -214,23 +204,46 @@ where z.atenproestregcod    = '1'
         print(f"Error al truncar la tabla {tabla_particion}: {e}")
         continue
 
-    # Guardamos el DataFrame en un buffer CSV en memoria
-    csv_buffer = StringIO()
-    df.to_csv(csv_buffer, index=False, header=False)
-    csv_buffer.seek(0)
+    # Extraer y cargar día por día (no se procesan días futuros)
+    fin_dias = min(end_mes, datetime.combine(hoy.date(), datetime.min.time()) + timedelta(days=1))
+    total_dias = (fin_dias - start_mes).days
+    total_mes = 0
+    error_mes = False
+    cursor_ora = conn_oracle.cursor()
+    cursor_ora.arraysize = 10000
 
-    # Usamos COPY para cargar datos a PostgreSQL
-    print(f"Cargando datos a PostgreSQL en tabla {tabla_particion}...")
-    try:
-        cursor_pg.copy_expert(
-            sql=f"COPY {tabla_particion} ({', '.join(df.columns)}) FROM STDIN WITH CSV",
-            file=csv_buffer
-        )
-        conn_pg.commit()
-        print(f"Mes {start_mes.strftime('%Y-%m')} cargado correctamente.")
-    except Exception as e:
-        print(f"Error al cargar mes {start_mes.strftime('%Y-%m')}: {e}")
-        continue
+    for n, dia in enumerate((start_mes + timedelta(days=i) for i in range(total_dias)), start=1):
+        dia_sig = dia + timedelta(days=1)
+        t_dia = datetime.now()
+        try:
+            cursor_ora.execute(query, fecha_ini=dia, fecha_fin=dia_sig)
+            columnas = [d[0].lower() for d in cursor_ora.description]
+            df = pd.DataFrame(cursor_ora.fetchall(), columns=columnas)
+
+            if not df.empty:
+                csv_buffer = StringIO()
+                df.to_csv(csv_buffer, index=False, header=False)
+                csv_buffer.seek(0)
+                cursor_pg.copy_expert(
+                    sql=f"COPY {tabla_particion} ({', '.join(columnas)}) FROM STDIN WITH CSV",
+                    file=csv_buffer
+                )
+                conn_pg.commit()
+
+            total_mes += len(df)
+            seg = (datetime.now() - t_dia).total_seconds()
+            print(f"  [{n:02d}/{total_dias}] {dia:%Y-%m-%d}: {len(df):>8} filas en {seg:6.1f}s "
+                  f"(acumulado mes: {total_mes})", flush=True)
+        except Exception as e:
+            print(f"  [{n:02d}/{total_dias}] {dia:%Y-%m-%d}: ERROR {e}", flush=True)
+            print(f"  ⚠️ Mes {start_mes:%Y-%m} INCOMPLETO: se cargaron los días anteriores a {dia:%Y-%m-%d}. "
+                  f"Vuelve a ejecutar el mes.", flush=True)
+            error_mes = True
+            break
+
+    cursor_ora.close()
+    if not error_mes:
+        print(f"Mes {start_mes:%Y-%m} cargado correctamente: {total_mes} filas.")
 
 # ==============================
 # 7. Cerramos conexiones

@@ -58,7 +58,7 @@ table_name = "dwsge.dwe_farm"
 time = datetime.now().strftime("'%Y-%m-%d %H:%M:%S'")
 chunk_size = 500000  # filas por bloque (farmacia tiene ~8-9 millones de filas por mes)
 
-for mes in range(1, 11):
+for mes in range(11, 12):
     mes_str = f"{mes:02d}"
     print(f"\nProcesando mes: {anio}-{mes_str}")
     try:

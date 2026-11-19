@@ -97,7 +97,7 @@ for start_mes, end_mes in month_range(start_date, end_date):
                 to_char(x.resexafec, 'yyyymm')                              AS PERIODO,
                 x.RESEXAORICENASICOD                                        AS COD_ORICENTRO,
                 x.resexacenasicod                                           AS COD_CENTRO,
-                b.SolExaSedExaCod                                           AS COD_SEDE,
+                k.SOLEXDSEDEXACOD                                           AS COD_SEDE,
                 n1.AREAEXACOD                                               AS COD_AREALAB,
                 f.AREHOSCOD                                                 AS COD_AREA,
                 h.servhoscod                                                AS COD_SERVICIO,
@@ -137,6 +137,11 @@ for start_mes, end_mes in month_range(start_date, end_date):
                 LEFT OUTER join SGSS.cmact10 i ON i.actcod = b.solexaactcod
                 LEFT OUTER join SGSS.cmace10 j ON j.actcod = b.solexaactcod
                                             AND j.actespcod = b.solexaactespcod
+                LEFT OUTER JOIN SGSS.etsed10 k ON k.SOLEXAORICENASICOD = x.resexaoricenasicod
+                                        AND k.SOLEXACENASICOD = x.resexacenasicod
+                                        AND k.SOLEXATIPEXACOD = x.resexatipexacod
+                                        AND k.SOLEXANUM       = x.resexasolexanum
+                                        AND k.SOLEXDCPSCOD   = x.resexacpscod
                 LEFT OUTER join SGSS.cmcpp10 l ON x.resexacpscod = l.cpscod
                 LEFT OUTER JOIN SGSS.etred10 v ON v.resexaoricenasicod = x.resexaoricenasicod
                                         AND v.resexacenasicod   = x.resexacenasicod

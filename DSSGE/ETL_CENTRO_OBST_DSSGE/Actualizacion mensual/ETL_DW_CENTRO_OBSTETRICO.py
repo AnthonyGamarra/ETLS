@@ -112,7 +112,7 @@ for start_mes, end_mes in month_range(start_date, end_date):
                 am.actmedtipopacicod																	  AS COD_TIPO_PACIENTE,
                 pe.grupocupcod																	  AS COD_GRUPO_CUPACIONAL,
                 pe.perasisprocolcod                                                               AS CPMS,
-                pe.perasisdocidennum                                                              AS DOC_MEDICOL,
+                pe.perasisdocidennum                                                              AS DOC_MEDICOL, 
                 dg.diagcod                                                                        AS COD_DIAG,
                 pe.condtrabcod                          										  AS COD_COND_TRAB,
                 pa.percenasiadscod                                                                           as CAS_ADSCRIPCION

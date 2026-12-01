@@ -4,7 +4,7 @@ import pandas as pd
 from io import StringIO
 import psycopg2
 from dotenv import load_dotenv
-from datetime import datetime, timedelta
+from datetime import datetime
 from dateutil.relativedelta import relativedelta
 
 # ==============================
@@ -64,26 +64,19 @@ print("Conexión a PostgreSQL establecida.")
 # ==============================
 # 5. Parámetros de fechas
 # ==============================
-start_date = datetime(2026, 2, 1)
-end_date = datetime(2026, 8, 31)
+start_date = datetime(2026, 11, 1)
+end_date = datetime(2026, 11, 30)
 
 # ==============================
-# 6. Ciclo para extraer y copiar mes a mes en bloques semanales
+# 6. Ciclo para extraer y copiar mes a mes (mes completo)
 # ==============================
 for start_mes, end_mes in month_range(start_date, end_date):
     print(f"\n--- Procesando mes: {start_mes.strftime('%Y-%m')} ---")
     anio = start_mes.strftime('%Y')
     mes  = start_mes.strftime('%m')  # <-- Asegura formato 01,02,03...
-    tabla_destino = f"dssge.dw_lab_{anio}_{mes}"
-    fin_mes_incl = end_mes - timedelta(days=1)  # end_mes es exclusivo (1er dia del mes siguiente)
+    tabla_destino = f"dssge.dw_lab_ima_{anio}_{mes}"
 
-    week_start = start_mes
-    week_num = 1
-    while week_start <= fin_mes_incl:
-        week_end = min(week_start + timedelta(days=6), fin_mes_incl)
-        print(f"\nProcesando semana {week_num}: {week_start.strftime('%Y-%m-%d')} a {week_end.strftime('%Y-%m-%d')}...")
-
-        query = f"""
+    query = f"""
                 SELECT distinct
                 to_char(x.resexafec, 'yyyy')                                AS ANIO,
                 to_char(x.resexafec, 'yyyymm')                              AS PERIODO,
@@ -140,48 +133,43 @@ for start_mes, end_mes in month_range(start_date, end_date):
                                         AND t.cenasicod    =  b.solexacenasioricod
                                         AND t.actmednum    = b.solexaactmedorinum
                 LEFT OUTER join SGSS.cmper10 p ON p.persecnum = t.actmedpacsecnum
-                WHERE  x.resexafec        >= TO_DATE('{week_start.strftime('%d-%m-%Y')}','DD-MM-YYYY')
-                AND x.resexafec        <  TO_DATE('{(week_end + timedelta(days=1)).strftime('%d-%m-%Y')}','DD-MM-YYYY')
-                and y.tipexacod = 3
+                WHERE  x.resexafec        >= TO_DATE('{start_mes.strftime('%d-%m-%Y')}','DD-MM-YYYY')
+                AND x.resexafec        <  TO_DATE('{end_mes.strftime('%d-%m-%Y')}','DD-MM-YYYY')
+                and y.tipexacod = 1
                 ORDER BY x.resexacenasicod
-        """
+    """
 
-        print(f"Ejecutando query para semana {week_num} del mes {start_mes.strftime('%Y-%m')} en Oracle...")
-        df = pd.read_sql(query, conn_oracle)
-        print(f"Datos extraídos semana {week_num}: {len(df)} filas.")
+    print(f"Ejecutando query para el mes {start_mes.strftime('%Y-%m')} en Oracle...")
+    df = pd.read_sql(query, conn_oracle)
+    print(f"Datos extraídos: {len(df)} filas.")
 
-        if df.empty:
-            print(f"No hay datos para la semana {week_num}.")
-            week_start = week_end + timedelta(days=1)
-            week_num += 1
-            continue
+    if df.empty:
+        print("No hay datos para este mes.")
+        continue
 
-        df.columns = df.columns.str.lower()
+    df.columns = df.columns.str.lower()
 
-        print(f"Truncando partición destino: {tabla_destino}...")
-        try:
-            cursor_pg.execute(f"TRUNCATE TABLE {tabla_destino};")
-            print(f"Tabla {tabla_destino} truncada correctamente.")
-        except Exception as e:
-            print(f"⚠️ Error al truncar {tabla_destino}: {e}")
-            continue  # Saltar este mes si no existe la partición
+    print(f"Truncando partición destino: {tabla_destino}...")
+    try:
+        cursor_pg.execute(f"TRUNCATE TABLE {tabla_destino};")
+        print(f"Tabla {tabla_destino} truncada correctamente.")
+    except Exception as e:
+        print(f"⚠️ Error al truncar {tabla_destino}: {e}")
+        continue  # Saltar este mes si no existe la partición
 
-        csv_buffer = StringIO()
-        df.to_csv(csv_buffer, index=False, header=False)
-        csv_buffer.seek(0)
+    csv_buffer = StringIO()
+    df.to_csv(csv_buffer, index=False, header=False)
+    csv_buffer.seek(0)
 
-        print(f"Cargando datos a PostgreSQL para semana {week_num} del mes {start_mes.strftime('%Y-%m')}...")
-        try:
-            cursor_pg.copy_expert(
-                sql=f"COPY {tabla_destino} ({', '.join(df.columns)}) FROM STDIN WITH CSV",
-                file=csv_buffer
-            )
-            print(f"Semana {week_num} cargada correctamente.")
-        except Exception as e:
-            print(f"Error al cargar semana {week_num}: {e}")
-
-        week_start = week_end + timedelta(days=1)
-        week_num += 1
+    print(f"Cargando datos a PostgreSQL para el mes {start_mes.strftime('%Y-%m')}...")
+    try:
+        cursor_pg.copy_expert(
+            sql=f"COPY {tabla_destino} ({', '.join(df.columns)}) FROM STDIN WITH CSV",
+            file=csv_buffer
+        )
+        print("Mes cargado correctamente.")
+    except Exception as e:
+        print(f"Error al cargar el mes: {e}")
 # ==============================
 # 7. Cerramos conexiones
 # ==============================
